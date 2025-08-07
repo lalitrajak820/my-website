@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Login + Attendance</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0;
+      background: #f0f2f5;
+      padding: 20px;
+    }
+    .container, .login-box {
+      max-width: 520px;
+      background: #fff;
+      margin: auto;
+      padding: 20px;
+      border-radius: 10px;
+      box-shadow: 0 0 12px rgba(0, 0, 0, 0.1);
+    }
+    input[type="text"], input[type="password"], input[type="date"] {
+      width: calc(100% - 22px);
+      padding: 10px;
+      margin: 10px 0;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      font-size: 15px;
+    }
+    button {
+      padding: 10px 16px;
+      margin: 10px 0;
+      background: #3f87a6;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #2e6f8e;
+    }
+    .welcome-banner {
+      background: linear-gradient(270deg, #1a1a40, #23235b, #1a1a40);
+      color: #00ffe5;
+      padding: 20px 0;
+      text-align: center;
+      font-size: 2rem;
+      font-family: 'Courier New', monospace;
+      text-shadow: 0 0 10px #00ffe5, 0 0 20px #00ffe5;
+      animation: bannerGlow 6s ease-in-out infinite;
+      border-radius: 10px;
+      margin-bottom: 20px;
+    }
+    @keyframes bannerGlow {
+      0%, 100% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+    }
+    ul { list-style: none; padding-left: 0; }
+    li { padding: 6px; border-bottom: 1px solid #ddd; }
+    #presentList li { color: green; }
+    #absentList li { color: red; }
+    p { margin: 6px 0; font-weight: bold; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+
+  <!-- 🔐 Login Box -->
+  <div class="login-box" id="loginBox">
+    <h2>Login</h2>
+    <input type="text" id="loginId" placeholder="Enter ID" />
+    <input type="password" id="loginPass" placeholder="Enter Password" />
+    <input type="text" id="loginMobile" placeholder="Enter Mobile Number" />
+    <button onclick="login()">Login</button>
+    <p id="loginMsg"></p>
+  </div>
+
+  <!-- 👋 Welcome + Attendance -->
+  <div id="mainApp" class="hidden">
+    <div class="welcome-banner">Welcome Sir</div>
+
+    <div class="container">
+      <h1>Student Registration (Max 40)</h1>
+      <input type="text" id="studentName" placeholder="Student Name" />
+      <input type="text" id="studentMobile" placeholder="Mobile Number" />
+      <button onclick="addStudent()">Add Student</button>
+      <p id="regMessage"></p>
+
+      <hr />
+      <h2>Mark Attendance</h2>
+      <label>Date :</label>
+      <input type="date" id="attendanceDate" /><br /><br />
+      <input type="text" id="attendanceName" placeholder="Student Name" />
+      <button onclick="markAttendance('Present')">Present</button>
+      <button onclick="markAttendance('Absent')">Absent</button>
+      <p id="attMessage"></p>
+
+      <hr />
+      <h2>Delete Student</h2>
+      <input type="text" id="deleteStudentName" placeholder="Student Name to Delete" />
+      <button onclick="deleteStudent()">Delete</button>
+      <p id="delMessage"></p>
+
+      <hr />
+      <h2>Attendance Summary</h2>
+      <label>Date :</label>
+      <input type="date" id="summaryDate" />
+      <button onclick="loadSummary()">Load Summary</button>
+
+      <div id="summaryBox">
+        <h3>Present</h3>
+        <ul id="presentList"></ul>
+        <h3>Absent</h3>
+        <ul id="absentList"></ul>
+        <button onclick="sendSmsToAbsent()">SMS Absent</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STUDENTS_KEY = "studentsList";
+    const RECORDS_KEY = "attendanceRecords";
+    const LOGIN_MOBILE_KEY = "loggedInMobile";
+
+    let students = JSON.parse(localStorage.getItem(STUDENTS_KEY)) || {};
+    let records = JSON.parse(localStorage.getItem(RECORDS_KEY)) || {};
+
+    const $ = (id) => document.getElementById(id);
+    const today = new Date().toISOString().slice(0, 10);
+    $("attendanceDate").value = today;
+    $("summaryDate").value = today;
+
+    const showMsg = (el, msg, ok) => {
+      el.style.color = ok ? "green" : "red";
+      el.textContent = msg;
+    };
+
+    function login() {
+      const id = $("loginId").value.trim();
+      const pass = $("loginPass").value.trim();
+      const mob = $("loginMobile").value.trim();
+      if (id === "admin" && pass === "1234" && mob) {
+        localStorage.setItem(LOGIN_MOBILE_KEY, mob);
+        $("loginBox").classList.add("hidden");
+        $("mainApp").classList.remove("hidden");
+      } else {
+        showMsg($("loginMsg"), "Invalid login details", false);
+      }
+    }
+
+    function save() {
+      localStorage.setItem(RECORDS_KEY, JSON.stringify(records));
+    }
+
+    function addStudent() {
+      const name = $("studentName").value.trim();
+      const mob = $("studentMobile").value.trim();
+      if (!name || !mob)
+        return showMsg($("regMessage"), "Enter Name & Mobile", false);
+      if (Object.keys(students).length >= 40)
+        return showMsg($("regMessage"), "Max 40 students", false);
+      if (Object.keys(students).some((n) => n.toLowerCase() === name.toLowerCase()))
+        return showMsg($("regMessage"), "Already registered", false);
+      students[name] = mob;
+      localStorage.setItem(STUDENTS_KEY, JSON.stringify(students));
+      showMsg($("regMessage"), `Added: ${name}`, true);
+      $("studentName").value = $("studentMobile").value = "";
+    }
+
+    function deleteStudent() {
+      const name = $("deleteStudentName").value.trim();
+      if (!name) return showMsg($("delMessage"), "Enter name", false);
+      const key = Object.keys(students).find((n) => n.toLowerCase() === name.toLowerCase());
+      if (!key) return showMsg($("delMessage"), "Not found", false);
+      delete students[key];
+      localStorage.setItem(STUDENTS_KEY, JSON.stringify(students));
+      Object.values(records).forEach((r) => {
+        r.present = r.present.filter((n) => n.toLowerCase() !== key.toLowerCase());
+        r.absent = r.absent.filter((n) => n.toLowerCase() !== key.toLowerCase());
+      });
+      save();
+      showMsg($("delMessage"), `Deleted: ${key}`, true);
+      $("deleteStudentName").value = "";
+    }
+
+    function markAttendance(status) {
+      const name = $("attendanceName").value.trim();
+      const date = $("attendanceDate").value;
+      if (!name) return showMsg($("attMessage"), "Enter name", false);
+      const exists = Object.keys(students).some((n) => n.toLowerCase() === name.toLowerCase());
+      if (!exists) return showMsg($("attMessage"), "Register first", false);
+      const dRec = (records[date] ||= { present: [], absent: [] });
+      dRec.present = dRec.present.filter((n) => n.toLowerCase() !== name.toLowerCase());
+      dRec.absent = dRec.absent.filter((n) => n.toLowerCase() !== name.toLowerCase());
+      status === "Present" ? dRec.present.push(name) : dRec.absent.push(name);
+      save();
+      showMsg($("attMessage"), `Marked ${name} ${status}`, true);
+      $("attendanceName").value = "";
+    }
+
+    function loadSummary() {
+      const date = $("summaryDate").value;
+      const rec = records[date];
+      $("presentList").innerHTML = "";
+      $("absentList").innerHTML = "";
+      if (!rec) return alert("No record for this date");
+      rec.present.forEach((n) => $("presentList").insertAdjacentHTML("beforeend", `<li>${n}</li>`));
+      rec.absent.forEach((n) => {
+        const mob = students[n] || "No Mobile";
+        $("absentList").insertAdjacentHTML("beforeend", `<li>${n} – ${mob}</li>`);
+      });
+    }
+
+    function sendSmsToAbsent() {
+      const date = $("summaryDate").value;
+      const rec = records[date];
+      if (!rec || !rec.absent.length) return alert("No absentees");
+      const nums = rec.absent.map((n) => students[n]).filter(Boolean);
+      if (!nums.length) return alert("No mobile numbers");
+      const msg = encodeURIComponent(`You were absent on ${date}. Please attend the next class.`);
+      location.href = `sms:${nums.join(",")}?body=${msg}`;
+    }
+
+    window.onload = () => {
+      localStorage.removeItem(LOGIN_MOBILE_KEY); // ✅ force login every time
+      if (localStorage.getItem(LOGIN_MOBILE_KEY)) {
+        $("loginBox").classList.add("hidden");
+        $("mainApp").classList.remove("hidden");
+      }
+      if (records[today]) loadSummary();
+    };
+  </script>
+</body>
+</html>
